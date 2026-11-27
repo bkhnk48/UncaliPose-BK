@@ -24,11 +24,24 @@ box_reid_feat = {f: v for f, v in box_reid_feat.items() if cam_of(f) in KEEP_CAM
 print('Box con lai:', sorted(f.split('/')[-1] for f in box_reid_feat))
 
 # size_min=1: cho phép người chỉ thấy ở 1 camera
-boxfile_clusters = multiViewHumanBoxesClustering(
-    box_reid_feat, size_min=1, size_max=dataset.num_cam, method='kmeans_ssc')
-print(boxfile_clusters)
+#boxfile_clusters = multiViewHumanBoxesClustering(
+#    box_reid_feat, size_min=1, size_max=dataset.num_cam, method='kmeans_ssc')
+#print(boxfile_clusters)
 
 # Bỏ người chỉ thấy ở 1 camera (không tam giác hóa được)
+#boxfile_clusters = {k: v for k, v in boxfile_clusters.items() if len(v) >= 2}
+USE_GT_CLUSTER = True
+
+if USE_GT_CLUSTER:
+    from collections import defaultdict
+    gt = defaultdict(list)
+    for f in box_reid_feat:
+        gt[int(f.split('/')[-1].split('_')[1])].append(f)   # 'Camera0_2_...' -> người 2
+    boxfile_clusters = dict(gt)
+else:
+    boxfile_clusters = multiViewHumanBoxesClustering(
+        box_reid_feat, size_min=1, size_max=dataset.num_cam, method='kmeans_ssc')
+
 boxfile_clusters = {k: v for k, v in boxfile_clusters.items() if len(v) >= 2}
 print('Nguoi thay o ca 2 camera:', list(boxfile_clusters.keys()))
 
