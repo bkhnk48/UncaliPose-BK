@@ -33,6 +33,12 @@ We have pre-processed the open Campus and Shelf datasets to the following requir
 
 We use IPython as the entrance of the code for the consideration of readability.  Simply run the Ipython files would work.  If Ipython is not your preference, copying the contents of the Ipython files into self-defined python files should also work.
 
+### Đánh giá 2 camera trên Harmony4D (`uncali_eval`)
+
+`shelf_2cam_h4d.py` / `python -m uncali_eval.run` chạy lõi trên mọi frame × mọi cặp camera có thứ tự
+của một action Harmony4D (dữ liệu lấy từ repo `optimization_model_monocular_3`) và tính MPJPE,
+PA-MPJPE. Xem [uncali_eval/README.md](uncali_eval/README.md).
+
 ## Result demo
 
 ### Multi-view 3D human pose pstimation without knowing the camera poses
