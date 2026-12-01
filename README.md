@@ -36,8 +36,16 @@ We use IPython as the entrance of the code for the consideration of readability.
 ### Đánh giá 2 camera trên Harmony4D (`uncali_eval`)
 
 `shelf_2cam_h4d.py` / `python -m uncali_eval.run` chạy lõi trên mọi frame × mọi cặp camera có thứ tự
-của một action Harmony4D (dữ liệu lấy từ repo `optimization_model_monocular_3`) và tính MPJPE,
-PA-MPJPE. Xem [uncali_eval/README.md](uncali_eval/README.md).
+của một action Harmony4D và tính MPJPE, PA-MPJPE. Tracking và GT tự tải từ Google Drive ở lần chạy đầu:
+
+```
+pip install -r uncali_eval/requirements.txt
+python -m uncali_eval.run --action 002_mma5 --cam-pool cam01,cam05,cam10,cam19 --workers 3
+```
+
+Xem [uncali_eval/README.md](uncali_eval/README.md). `h4d/` giữ config (Drive ID, extrinsic), identity
+mask và mapping track → người chép từ repo `optimization_model_monocular_3`; cách tạo lại chúng (cho người
+duy trì) ở [h4d/README.md](h4d/README.md).
 
 ## Result demo
 

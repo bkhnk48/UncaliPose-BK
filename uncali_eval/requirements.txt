@@ -1,0 +1,14 @@
+# Thư viện cho `python -m uncali_eval.run` và `python -m uncali_eval.fetch` (Python >= 3.9).
+# Đã chạy với: numpy 1.26.4, scipy 1.13.1, opencv-python 4.11, pandas 2.2.3, pyyaml 6.0.3,
+# joblib 1.6.0, gdown 5.2.2, torch 2.15.0 (Python 3.11, macOS).
+numpy
+scipy
+opencv-python
+pandas
+pyyaml
+joblib
+gdown
+# torch chỉ dùng để đọc tracking_results.pth lần đầu (pickle joblib có tensor torch); sau đó đọc cache .npz.
+# Trên Linux không có GPU, bản CPU nhẹ hơn nhiều:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch

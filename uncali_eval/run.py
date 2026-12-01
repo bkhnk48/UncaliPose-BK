@@ -1,8 +1,10 @@
 """CLI: chạy UncaliPose 2 camera trên mọi frame × mọi cặp camera có thứ tự của một action Harmony4D.
 
-    python -m uncali_eval.run --action 002_mma5 --cam-pool cam01,cam02,cam10,cam12 --workers 3
+    python -m uncali_eval.run --action 002_mma5 --cam-pool cam01,cam05,cam10,cam19 --workers 3
 
-Dữ liệu đọc từ repo optimization_model_monocular_3 (--opt-root). Kết quả ở <out>/<action>_<thời gian>/.
+Mặc định đọc h4d/ trong repo (config, mapping, identity mask) và data/h4d/<action>/ (tracking, GT); phần
+dữ liệu còn thiếu được tự tải từ Google Drive (uncali_eval.fetch). --opt-root đọc thẳng repo
+optimization_model_monocular_3 thay cho hai thư mục này. Kết quả ở <out>/<action>_<thời gian>/.
 """
 from __future__ import annotations
 
@@ -27,10 +29,11 @@ from .adapters.assoc import identity_excluded, load_identity_mask_file, merge_pe
 from .adapters.calib import k_wham, parse_extrinsic, probe_image_size
 from .adapters.gt import gt_frames_of, load_gt_dir
 from .adapters.joints import coco17_to_shelf14_2d
-from .adapters.opt_layout import list_actions, load_action
+from .adapters.opt_layout import list_actions, list_h4d_actions, load_action, load_action_h4d
 from .adapters.tracking import load_tracking
-from .config import ASSOC_ROOT, DEFAULT_IMAGE_SIZE, DEFAULTS, N_JOINTS, OPT_ROOT
+from .config import ASSOC_ROOT, DATA_DIR, DEFAULT_IMAGE_SIZE, DEFAULTS, H4D_DIR, N_JOINTS, OPT_ROOT
 from .errors import ConfigError, DataError
+from .fetch import fetch_action
 from .metrics.aggregate import aggregate
 from .pipeline.pair import (COVERAGE_COLS, ERROR_COLS, PER_JOINT_COLS, PPF_COLS, CamData, PairResult,
                             RunContext, run_pair)
@@ -44,15 +47,21 @@ _CTX: Optional[RunContext] = None
 def parse_args(argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="python -m uncali_eval.run", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--action", help="tên action (thư mục trong <opt-root>/inputs/drive)")
+    ap.add_argument("--action", help="tên action, ví dụ 002_mma5 (bỏ trống để liệt kê)")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--cams", help="đúng một cặp có thứ tự ref,other (ví dụ cam01,cam02)")
     g.add_argument("--cam-pool", help="vét cạn mọi cặp có thứ tự trong tập con này (≥ 2 camera)")
-    ap.add_argument("--opt-root", type=Path, default=OPT_ROOT, help=f"repo OPT (mặc định {OPT_ROOT})")
+    ap.add_argument("--h4d-dir", type=Path, default=H4D_DIR, help=f"config/mapping/mask (mặc định {H4D_DIR})")
+    ap.add_argument("--data-dir", type=Path, default=DATA_DIR,
+                    help=f"tracking và GT đã tải (mặc định {DATA_DIR}, hoặc biến môi trường UNCALI_DATA_DIR)")
+    ap.add_argument("--no-fetch", action="store_true", help="không tải từ Drive; thiếu dữ liệu thì báo lỗi")
+    ap.add_argument("--opt-root", type=Path, default=OPT_ROOT,
+                    help="đọc thẳng repo OPT thay cho --h4d-dir/--data-dir (hoặc biến môi trường UNCALI_OPT_ROOT)")
     ap.add_argument("--assoc-root", type=Path, default=ASSOC_ROOT,
-                    help="thư mục chứa wham_<action>_<cam>_person_mapping.txt (mặc định: cạnh tracking)")
+                    help="thư mục chứa wham_<action>_<cam>_person_mapping.txt "
+                         "(mặc định h4d/mappings/<action>/, hoặc cạnh tracking khi dùng --opt-root)")
     ap.add_argument("--identity-mask", type=Path, default=None,
-                    help="tệp identity mask (mặc định <opt-root>/configs/identity_mask_<action>.json)")
+                    help="tệp identity mask (mặc định <h4d-dir hoặc opt-root>/configs/identity_mask_<action>.json)")
     ap.add_argument("--mask-margin", type=float, default=DEFAULTS["mask_margin_mm"], help="mm (mặc định 10)")
     ap.add_argument("--frames", default=None, help="lọc frame theo a:b[:step] (frame_id tuyệt đối, b không gồm)")
     ap.add_argument("--conf-thresh", type=float, default=DEFAULTS["conf_thresh"])
@@ -287,15 +296,37 @@ def select_pairs(args, cams: List[str]) -> List[Tuple[str, str]]:
     return list(itertools.permutations(pool, 2))
 
 
+def requested_cams(args) -> Optional[List[str]]:
+    """Camera mà --cams / --cam-pool cần; None = mọi camera."""
+    spec = args.cams or args.cam_pool
+    return [c.strip() for c in spec.split(",") if c.strip()] if spec else None
+
+
+def load_source(args):
+    """(ActionSource, thông tin nguồn cho run_meta). Bố cục h4d tự tải phần còn thiếu."""
+    if args.opt_root is not None:
+        src = load_action(args.opt_root, args.action, args.assoc_root, args.identity_mask)
+        return src, {"mode": "opt", "opt_root": str(args.opt_root)}
+    fetched = fetch_action(args.action, args.h4d_dir, args.data_dir, requested_cams(args),
+                           download=not args.no_fetch)
+    src = load_action_h4d(args.h4d_dir, args.data_dir, args.action, args.assoc_root, args.identity_mask)
+    return src, {"mode": "h4d", "h4d_dir": str(args.h4d_dir), "data_dir": str(args.data_dir), "fetch": fetched}
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     _setup_logging(None, args.verbose)
     try:
         if not args.action:
-            acts = list_actions(args.opt_root)
-            print("Cần --action. Các action có trong %s/inputs/drive: %s" % (args.opt_root, ", ".join(acts)))
+            if args.opt_root is not None:
+                acts = ", ".join(list_actions(args.opt_root))
+                print("Cần --action. Các action có trong %s/inputs/drive: %s" % (args.opt_root, acts))
+            else:
+                print("Cần --action. Action trong %s/configs (số camera có mapping):" % args.h4d_dir)
+                for a, n in list_h4d_actions(args.h4d_dir).items():
+                    print(f"  {a:16} {n}")
             return 2
-        src = load_action(args.opt_root, args.action, args.assoc_root, args.identity_mask)
+        src, source_meta = load_source(args)
         pairs = select_pairs(args, sorted(src.cams))
         cams_needed = sorted({c for p in pairs for c in p})
 
@@ -313,7 +344,8 @@ def main(argv=None) -> int:
         ctx, meta = prepare(args, cams_needed, src)
         meta.update({
             "action": args.action, "version": __version__, "git_commit": _git_commit(),
-            "argv": sys.argv if argv is None else list(argv), "opt_root": str(args.opt_root),
+            "argv": sys.argv if argv is None else list(argv), "source": source_meta,
+            "config_path": str(src.config_path) if src.config_path else None,
             "pairs": [list(p) for p in pairs], "frame_filter": args.frames,
             "python": platform.python_version(), "numpy": np.__version__,
         })

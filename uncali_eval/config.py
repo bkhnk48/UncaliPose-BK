@@ -4,12 +4,20 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-# Repo optimization_model_monocular_3: nơi có configs/<action>.yml, inputs/drive/<action>/ và
-# configs/identity_mask_<action>.json. Ghi đè bằng --opt-root hoặc biến môi trường UNCALI_OPT_ROOT.
-OPT_ROOT = Path(os.environ.get(
-    "UNCALI_OPT_ROOT", "~/Documents/research/optimization_model_monocular_3")).expanduser()
+REPO = Path(__file__).resolve().parents[1]
 
-# Q14: None = tìm tệp mapping cạnh tracking_results.pth trong OPT (giống OPT). Ghi đè bằng --assoc-root.
+# Nguồn mặc định: h4d/ trong repo (config .yml, identity mask, mapping chép từ OPT) + data/h4d/ (tracking
+# và GT tự tải từ Google Drive theo Drive ID trong .yml). Xem h4d/README.md.
+H4D_DIR = REPO / "h4d"
+DATA_DIR = Path(os.environ.get("UNCALI_DATA_DIR", str(REPO / "data" / "h4d"))).expanduser()
+
+# Đọc thẳng repo optimization_model_monocular_3 (configs/<action>.yml, inputs/drive/<action>/,
+# configs/identity_mask_<action>.json) thay cho h4d/: --opt-root hoặc biến môi trường UNCALI_OPT_ROOT.
+_opt_env = os.environ.get("UNCALI_OPT_ROOT")
+OPT_ROOT = Path(_opt_env).expanduser() if _opt_env else None
+
+# Q14: None = mặc định của nguồn dữ liệu (h4d/mappings/<action>/, hoặc cạnh tracking_results.pth trong
+# OPT). Ghi đè bằng --assoc-root.
 ASSOC_ROOT = None
 
 # Shelf-14 (thứ tự suy ra từ body_edges của src/dataset/shelf.py)

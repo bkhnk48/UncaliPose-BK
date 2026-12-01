@@ -1,0 +1,5 @@
+0 = aria02
+2 = aria01
+22 = aria01
+90 = aria02
+98 = aria02

@@ -1,0 +1,9 @@
+0 = aria02
+8 = aria02
+10 = aria01
+27 = aria01
+51 = aria02
+75 = aria01
+85 = aria02
+91 = aria01
+107 = aria01
